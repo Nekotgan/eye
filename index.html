@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>CRIMSON EYE // PROCEDURAL ASCII</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body, html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000;
+      font-family: 'Courier New', Courier, monospace;
+      color: #fff;
+    }
+    #viewport {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .hud {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      font-size: 11px;
+      letter-spacing: 1px;
+      line-height: 1.5;
+      color: rgba(255, 255, 255, 0.45);
+      pointer-events: none;
+      z-index: 10;
+    }
+    .alert { color: #ff1a40; font-weight: bold; }
+  </style>
+</head>
+<body>
+
+  <div class="hud">
+    <div>OCULAR DAEMON // ASCII ENGINE</div>
+    <div class="alert">STATUS: TRACKING_TARGET</div>
+    <div>TAP / CLICK: BLINK</div>
+  </div>
+
+  <canvas id="viewport"></canvas>
+
+  <script>
+    const canvas = document.getElementById('viewport');
+    const ctx = canvas.getContext('2d');
+
+    let W = 0;
+    let H = 0;
+
+    function resize() {
+      W = canvas.width = window.innerWidth || document.documentElement.clientWidth || 360;
+      H = canvas.height = window.innerHeight || document.documentElement.clientHeight || 640;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    // Символы плотности ASCII
+    const GLYPHS = " .'`^",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
+
+    // Точка наблюдения
+    const target = { x: W * 0.5, y: H * 0.5 };
+    const look = { x: 0, y: 0 };
+
+    function setTarget(x, y) {
+      target.x = x;
+      target.y = y;
+    }
+
+    window.addEventListener('mousemove', (e) => setTarget(e.clientX, e.clientY));
+    window.addEventListener('touchmove', (e) => {
+      if (e.touches && e.touches.length > 0) {
+        setTarget(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: true });
+
+    window.addEventListener('touchstart', (e) => {
+      if (e.touches && e.touches.length > 0) {
+        setTarget(e.touches[0].clientX, e.touches[0].clientY);
+      }
+      triggerBlink();
+    }, { passive: true });
+
+    window.addEventListener('mousedown', () => triggerBlink());
+
+    // Моргание
+    let blink = 1.0;
+    let isBlinking = false;
+    let blinkTimer = 0;
+    let nextAutoBlink = 3.0;
+
+    function triggerBlink() {
+      if (!isBlinking) {
+        isBlinking = true;
+        blinkTimer = 0;
+      }
+    }
+
+    let lastTime = performance.now();
+
+    function render(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      if (!W || !H) resize();
+
+      // Авто-моргание
+      nextAutoBlink -= dt;
+      if (nextAutoBlink <= 0 && !isBlinking) {
+        triggerBlink();
+        nextAutoBlink = 3.0 + Math.random() * 4.0;
+      }
+
+      if (isBlinking) {
+        blinkTimer += dt * 10.0;
+        blink = Math.max(0.02, 1.0 - Math.sin(Math.min(Math.PI, blinkTimer)));
+        if (blinkTimer >= Math.PI) {
+          blink = 1.0;
+          isBlinking = false;
+        }
+      }
+
+      const cx = W * 0.5;
+      const cy = H * 0.5;
+
+      // Плавный поворот взгляда к пальцу / мыши
+      const targetLookX = Math.max(-1, Math.min(1, (target.x - cx) / (W * 0.4)));
+      const targetLookY = Math.max(-1, Math.min(1, (target.y - cy) / (H * 0.4)));
+      look.x += (targetLookX - look.x) * dt * 8.0;
+      look.y += (targetLookY - look.y) * dt * 8.0;
+
+      // Очистка
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, W, H);
+
+      // Размер шрифта и сетка
+      const fontSize = Math.max(9, Math.floor(Math.min(W, H) / 45));
+      ctx.font = `${fontSize}px 'Courier New', monospace`;
+      ctx.textBaseline = 'top';
+
+      const cellW = fontSize * 0.65;
+      const cellH = fontSize * 1.05;
+
+      // Базовый размер глаза
+      const R = Math.min(W, H) * 0.42;
+      const eyeW = R * 1.45;
+      const eyeH = R * 0.85 * blink;
+
+      const irisR = R * 0.48;
+      const pupilR = R * 0.18 + Math.sin(now * 0.003) * (R * 0.012);
+
+      const irisX = cx + look.x * (R * 0.28);
+      const irisY = cy + look.y * (R * 0.16);
+
+      const xMin = Math.max(0, Math.floor((cx - eyeW * 1.1) / cellW));
+      const xMax = Math.min(Math.floor(W / cellW), Math.ceil((cx + eyeW * 1.1) / cellW));
+      const yMin = Math.max(0, Math.floor((cy - eyeH * 1.2) / cellH));
+      const yMax = Math.min(Math.floor(H / cellH), Math.ceil((cy + eyeH * 1.2) / cellH));
+
+      for (let r = yMin; r <= yMax; r++) {
+        const py = r * cellH;
+        const dy = (py - cy) / (eyeH + 0.001);
+
+        for (let c = xMin; c <= xMax; c++) {
+          const px = c * cellW;
+          const dx = (px - cx) / eyeW;
+
+          // Форма века: y^2 + (1.2 * x^2) <= 1.0 (простая устойчивая геометрия без делений)
+          const arch = 1.0 - dx * dx;
+          if (arch <= 0) continue;
+
+          const lidDist = Math.abs(dy) / Math.sqrt(arch);
+
+          if (lidDist > 1.0) {
+            // Кайма ресниц
+            if (lidDist < 1.18 && ((c + r) % 2 === 0)) {
+              ctx.fillStyle = '#22080c';
+              ctx.fillText('.', px, py);
+            }
+            continue;
+          }
+
+          // Расстояние до центра зрачка
+          const distToIris = Math.hypot(px - irisX, py - irisY);
+          const angle = Math.atan2(py - irisY, px - irisX);
+
+          let glyph = '.';
+          let color = '#fff';
+
+          if (distToIris < pupilR) {
+            // ЗРАЧОК
+            glyph = ((c + r) % 2 === 0) ? '@' : '#';
+            color = '#0e0204';
+          } else if (distToIris < irisR) {
+            // КРОВАВАЯ РАДУЖКА С ВОЛОКНАМИ
+            const normR = (distToIris - pupilR) / (irisR - pupilR);
+            const fiber = Math.sin(angle * 26.0 + normR * 6.0) * 0.5 + 0.5;
+            const ring = Math.sin(normR * Math.PI);
+            const bright = Math.max(0.15, Math.min(0.95, fiber * 0.55 + ring * 0.45));
+
+            const idx = Math.floor(bright * (GLYPHS.length - 1));
+            glyph = GLYPHS[idx];
+
+            const red = Math.floor(190 + bright * 65);
+            const green = Math.floor(10 + bright * 35);
+            const blue = Math.floor(18 + bright * 40);
+            color = `rgb(${red},${green},${blue})`;
+
+            // Блик
+            const distGlint = Math.hypot(px - (irisX - pupilR * 0.42), py - (irisY - pupilR * 0.42));
+            if (distGlint < pupilR * 0.38) {
+              glyph = '%';
+              color = '#ffffff';
+            }
+          } else {
+            // БЕЛОК (СКЛЕРА)
+            const vein = Math.sin(px * 0.09 + py * 0.12) * Math.cos(px * 0.05 - py * 0.08);
+            const isVein = Math.abs(vein) > 0.65;
+
+            const bright = Math.max(0.2, 0.72 - lidDist * 0.32);
+            const idx = Math.floor(bright * (GLYPHS.length - 1));
+            glyph = GLYPHS[idx];
+
+            if (isVein) {
+              color = '#a82432';
+            } else {
+              const grey = Math.floor(170 + bright * 70);
+              color = `rgb(${grey},${Math.floor(grey * 0.92)},${Math.floor(grey * 0.9)})`;
+            }
+          }
+
+          // Тень от верхнего века
+          if (dy < -0.2) {
+            color = darkenColor(color, 0.62);
+          }
+
+          ctx.fillStyle = color;
+          ctx.fillText(glyph, px, py);
+        }
+      }
+
+      requestAnimationFrame(render);
+    }
+
+    function darkenColor(rgbStr, factor) {
+      if (!rgbStr.startsWith('rgb')) return rgbStr;
+      const parts = rgbStr.match(/\d+/g);
+      if (!parts) return rgbStr;
+      return `rgb(${Math.floor(parts[0] * factor)},${Math.floor(parts[1] * factor)},${Math.floor(parts[2] * factor)})`;
+    }
+
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
